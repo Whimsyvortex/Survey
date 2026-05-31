@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loading...</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    color: #00ff88;
+    font-family: 'Share Tech Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: none;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* Subtle noise */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: -50%;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 99;
+    opacity: 0.4;
+  }
+
+  .screen {
+    width: min(420px, 92vw);
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    position: relative;
+    z-index: 10;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    opacity: 0;
+    animation: fadeIn 0.4s ease forwards 0.2s;
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #00ff88;
+    animation: blink 1.2s ease-in-out infinite;
+  }
+  .dot:nth-child(2) { animation-delay: 0.2s; background: #ffcc00; }
+  .dot:nth-child(3) { animation-delay: 0.4s; background: #ff4466; }
+
+  .title {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: #444;
+    text-transform: uppercase;
+    margin-left: 4px;
+  }
+
+  .log-area {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 160px;
+  }
+
+  .log-line {
+    font-size: 13px;
+    opacity: 0;
+    animation: slideIn 0.3s ease forwards;
+    display: flex;
+    gap: 10px;
+  }
+
+  .log-line .prefix { color: #333; flex-shrink: 0; }
+  .log-line .ok { color: #00ff88; }
+  .log-line .warn { color: #ffcc00; }
+  .log-line .err { color: #ff4466; }
+  .log-line .dim { color: #555; }
+
+  .progress-wrap {
+    opacity: 0;
+    animation: fadeIn 0.4s ease forwards 0.5s;
+  }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #333;
+    margin-bottom: 8px;
+    letter-spacing: 0.1em;
+  }
+
+  .progress-bar {
+    height: 2px;
+    background: #1a1a1a;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: #00ff88;
+    width: 0%;
+    transition: width 0.15s ease;
+    box-shadow: 0 0 8px #00ff88;
+  }
+
+  .cta {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    opacity: 0;
+    animation: fadeIn 0.5s ease forwards;
+  }
+
+  .cta-label {
+    font-size: 11px;
+    color: #444;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .tap-btn {
+    border: 1px solid #00ff88;
+    background: transparent;
+    color: #00ff88;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    letter-spacing: 0.15em;
+    padding: 14px 40px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: color 0.2s;
+    text-transform: uppercase;
+  }
+
+  .tap-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #00ff88;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+  }
+
+  .tap-btn:hover::before, .tap-btn:active::before {
+    transform: translateX(0);
+  }
+
+  .tap-btn:hover, .tap-btn:active {
+    color: #0a0a0a;
+  }
+
+  .tap-btn span { position: relative; z-index: 1; }
+
+  .pulse-ring {
+    width: 50px; height: 50px;
+    border: 1px solid #00ff8844;
+    border-radius: 50%;
+    animation: pulse 2s ease-out infinite;
+  }
+
+  #video-container {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 200;
+  }
+
+  #video-container iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+  }
+
+  @keyframes fadeIn {
+    to { opacity: 1; }
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-6px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(1); opacity: 0.6; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <div class="header">
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <span class="title">System Boot</span>
+  </div>
+
+  <div class="log-area" id="log"></div>
+
+  <div class="progress-wrap">
+    <div class="progress-label">
+      <span>LOADING</span>
+      <span id="pct">0%</span>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="fill"></div>
+    </div>
+  </div>
+
+  <div class="cta" id="cta">
+    <div class="pulse-ring"></div>
+    <span class="cta-label">Ready</span>
+    <button class="tap-btn" onclick="launch()"><span>TAP TO CONTINUE</span></button>
+  </div>
+</div>
+
+<div id="video-container">
+  <iframe id="yt" allow="autoplay; fullscreen" allowfullscreen></iframe>
+</div>
+
+<script>
+const lines = [
+  { delay: 300,  text: '<span class="prefix">[  0.001]</span> <span class="dim">Initializing kernel modules...</span>' },
+  { delay: 700,  text: '<span class="prefix">[  0.084]</span> <span class="ok">✓</span> <span class="dim">Memory check passed</span>' },
+  { delay: 1100, text: '<span class="prefix">[  0.201]</span> <span class="ok">✓</span> <span class="dim">Network interface up</span>' },
+  { delay: 1600, text: '<span class="prefix">[  0.389]</span> <span class="warn">!</span>  <span class="dim">Fetching remote config...</span>' },
+  { delay: 2200, text: '<span class="prefix">[  0.512]</span> <span class="ok">✓</span> <span class="dim">Config applied (v2.4.1)</span>' },
+  { delay: 2700, text: '<span class="prefix">[  0.701]</span> <span class="dim">Mounting filesystems...</span>' },
+  { delay: 3100, text: '<span class="prefix">[  0.834]</span> <span class="ok">✓</span> <span class="dim">All partitions mounted</span>' },
+  { delay: 3600, text: '<span class="prefix">[  1.022]</span> <span class="warn">!</span>  <span class="dim">Verifying payload integrity...</span>' },
+  { delay: 4200, text: '<span class="prefix">[  1.209]</span> <span class="ok">✓</span> <span class="dim">Checksum OK</span>' },
+  { delay: 4700, text: '<span class="prefix">[  1.388]</span> <span class="dim">Starting services...</span>' },
+  { delay: 5200, text: '<span class="prefix">[  1.501]</span> <span class="ok">✓</span> <span class="dim">Boot sequence complete</span>' },
+];
+
+const log = document.getElementById('log');
+const fill = document.getElementById('fill');
+const pct = document.getElementById('pct');
+const cta = document.getElementById('cta');
+
+lines.forEach(({ delay, text }, i) => {
+  setTimeout(() => {
+    const el = document.createElement('div');
+    el.className = 'log-line';
+    el.innerHTML = text;
+    el.style.animationDelay = '0ms';
+    log.appendChild(el);
+
+    const progress = Math.round(((i + 1) / lines.length) * 100);
+    fill.style.width = progress + '%';
+    pct.textContent = progress + '%';
+
+    if (i === lines.length - 1) {
+      setTimeout(() => {
+        cta.style.display = 'flex';
+      }, 400);
+    }
+  }, delay);
+});
+
+function launch() {
+  const vc = document.getElementById('video-container');
+  const iframe = document.getElementById('yt');
+  vc.style.display = 'block';
+  iframe.src = 'https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0&modestbranding=1';
+}
+</script>
+</body>
+</html>
